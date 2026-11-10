@@ -1,0 +1,10 @@
+using System;using System.Diagnostics;using System.Threading;using System.Windows.Forms;
+// A coalesced UI pulse: one outstanding callback, no busy loop and no global timer-resolution change.
+sealed class UiFramePulse:IDisposable {
+ readonly Control owner;readonly Action tick;readonly double frameMilliseconds;readonly AutoResetEvent changed=new AutoResetEvent(false);Thread worker;volatile bool enabled,disposed;int pending,generation;public int DeliveredTicks;public Exception Failure{get;private set;}public bool Enabled{get{return enabled;}}
+ public UiFramePulse(Control control,Action callback,int fps){owner=control;tick=callback;frameMilliseconds=1000.0/Math.Max(1,Math.Min(240,fps));}
+ public void Start(){if(disposed||enabled)return;enabled=true;Interlocked.Increment(ref generation);if(worker==null){worker=new Thread(Run){IsBackground=true,Name="ClipSnap UI frame pulse"};worker.Start();}changed.Set();}
+ public void Stop(){enabled=false;Interlocked.Increment(ref generation);if(!disposed)changed.Set();}
+ void Run(){try{using(var wait=new TrayFrameWait()){var clock=Stopwatch.StartNew();double next=0;while(!disposed){if(!enabled){changed.WaitOne();clock.Restart();next=0;continue;}if(!owner.IsHandleCreated||owner.IsDisposed){changed.WaitOne(100);clock.Restart();next=0;continue;}if(Interlocked.CompareExchange(ref pending,1,0)==0){int version=Volatile.Read(ref generation);try{owner.BeginInvoke(new Action(delegate{try{if(!disposed&&enabled&&version==Volatile.Read(ref generation)&&!owner.IsDisposed){DeliveredTicks++;tick();}}finally{Interlocked.Exchange(ref pending,0);}}));}catch(InvalidOperationException){Interlocked.Exchange(ref pending,0);}}next+=frameMilliseconds;double delay=next-clock.Elapsed.TotalMilliseconds;if(delay>0)wait.Wait(Math.Min(frameMilliseconds,delay));else next=clock.Elapsed.TotalMilliseconds;}}}catch(Exception ex){Failure=ex;enabled=false;}}
+ public void Dispose(){if(disposed)return;enabled=false;disposed=true;changed.Set();if(worker!=null&&Thread.CurrentThread!=worker)worker.Join(250);changed.Dispose();}
+}

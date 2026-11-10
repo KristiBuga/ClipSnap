@@ -1,0 +1,29 @@
+using System;using System.Drawing;using System.Drawing.Drawing2D;using System.Windows.Forms;
+sealed class HistoryRemovalCard:Form {
+ readonly string clipTitle;
+ protected override void WndProc(ref Message message){base.WndProc(ref message);if(message.Msg==0x84&&message.Result==new IntPtr(1)){long packed=message.LParam.ToInt64();var point=PointToClient(new Point((short)(packed&65535),(short)((packed>>16)&65535)));if(point.Y>=0&&point.Y<120&&!new Rectangle(408,16,30,30).Contains(point))message.Result=new IntPtr(2);}}
+ public HistoryRemovalCard(string title){clipTitle=title;Text="ClipSnap · Удаление записи";ClientSize=new Size(462,300);StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;BackColor=Color.FromArgb(18,21,37);DoubleBuffered=true;Font=new Font("Segoe UI",10);
+ var cancel=new HistoryCardButton{Text="Оставить",Bounds=new Rectangle(24,234,198,42),DialogResult=DialogResult.Cancel};var remove=new HistoryCardButton{Text="Удалить запись",Danger=true,Bounds=new Rectangle(234,234,204,42),DialogResult=DialogResult.OK};var close=new HistoryCardButton{Text="×",Quiet=true,Bounds=new Rectangle(408,16,30,30),DialogResult=DialogResult.Cancel,TabStop=false,AccessibleName="Закрыть"};Controls.AddRange(new Control[]{cancel,remove,close});AcceptButton=cancel;CancelButton=cancel;Shown+=delegate{cancel.Select();};UpdateShape();}
+ void UpdateShape(){if(Width<8||Height<8)return;var old=Region;using(var p=DayTwoVisuals.Round(new Rectangle(0,0,Width,Height),24))Region=new Region(p);if(old!=null)old.Dispose();}
+ protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);UpdateShape();}
+ static void Line(Graphics g,string text,Rectangle r,float size,FontStyle style,Color color){using(var f=new Font("Segoe UI",size,style))TextRenderer.DrawText(g,text,f,r,color,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix);}
+ protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new LinearGradientBrush(ClientRectangle,Color.FromArgb(35,29,61),Color.FromArgb(13,28,43),35))g.FillRectangle(b,ClientRectangle);using(var p=DayTwoVisuals.Round(new Rectangle(1,1,Width-3,Height-3),24))using(var pen=new Pen(Color.FromArgb(92,91,125)))g.DrawPath(pen,p);
+ using(var b=new SolidBrush(Color.FromArgb(40,173,123,230)))g.FillEllipse(b,24,24,38,38);using(var pen=new Pen(Color.FromArgb(210,170,248),1.7f)){g.DrawLine(pen,35,37,51,37);g.DrawRectangle(pen,40,33,6,4);g.DrawLines(pen,new[]{new Point(37,40),new Point(38,51),new Point(48,51),new Point(49,40)});}
+ Line(g,"ИСТОРИЯ КЛИПОВ",new Rectangle(74,28,300,28),9,FontStyle.Bold,Color.FromArgb(181,165,210));Line(g,"Убрать запись из истории?",new Rectangle(24,77,414,38),17,FontStyle.Bold,Color.FromArgb(247,244,255));
+ using(var path=DayTwoVisuals.Round(new Rectangle(24,126,414,55),14)){using(var b=new SolidBrush(Color.FromArgb(35,157,166,211)))g.FillPath(b,path);using(var pen=new Pen(Color.FromArgb(45,174,171,216)))g.DrawPath(pen,path);}Line(g,clipTitle,new Rectangle(38,134,386,38),10,FontStyle.Regular,Color.FromArgb(224,222,241));Line(g,"Видеофайл останется на диске.",new Rectangle(25,191,412,24),10,FontStyle.Regular,Color.FromArgb(167,187,207));}
+}
+sealed class HistoryCardButton:Control,IButtonControl {
+ public bool Danger,Quiet;bool hover,pressed;
+ public DialogResult DialogResult{get;set;}
+ public void NotifyDefault(bool value){Invalidate();}
+ public void PerformClick(){if(Enabled&&CanSelect)OnClick(EventArgs.Empty);}
+ protected override void OnClick(EventArgs e){base.OnClick(e);var form=FindForm();if(form!=null)form.DialogResult=DialogResult;}
+ public HistoryCardButton(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.SupportsTransparentBackColor|ControlStyles.Selectable,true);BackColor=Color.Transparent;TabStop=true;Cursor=Cursors.Hand;Font=new Font("Segoe UI",10);AccessibleRole=AccessibleRole.PushButton;}
+ protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button==MouseButtons.Left){Focus();pressed=true;Invalidate();}}
+ protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);pressed=false;Invalidate();}
+ protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);pressed=false;Invalidate();}
+ protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);if(e.KeyCode==Keys.Space){pressed=true;e.Handled=true;Invalidate();}}
+ protected override void OnKeyUp(KeyEventArgs e){base.OnKeyUp(e);if(e.KeyCode==Keys.Space){pressed=false;e.Handled=true;PerformClick();Invalidate();}}
+ protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
+ protected override void OnPaint(PaintEventArgs e){e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var p=DayTwoVisuals.Round(new Rectangle(1,1,Width-3,Height-3),Quiet?10:13)){if(!Quiet||hover)using(var b=new SolidBrush(Danger?Color.FromArgb(pressed?110:hover?172:135,65,86):Quiet?Color.FromArgb(pressed?28:hover?55:37,43,65):pressed?Color.FromArgb(24,66,72):hover?Color.FromArgb(38,101,108):Color.FromArgb(29,80,87)))e.Graphics.FillPath(b,p);if(!Quiet)using(var pen=new Pen(Focused&&ShowFocusCues?Danger?Color.FromArgb(238,166,184):Color.FromArgb(132,218,213):Danger?Color.FromArgb(210,104,127):Color.FromArgb(78,145,151)))e.Graphics.DrawPath(pen,p);}TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,Danger?Color.FromArgb(255,235,240):Color.FromArgb(218,222,237),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);}
+}

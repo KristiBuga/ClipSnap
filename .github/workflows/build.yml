@@ -1,0 +1,17 @@
+name: Windows build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ClipSnap
+        shell: powershell
+        run: ./Source/Build.ps1
+      - name: Self-test
+        shell: powershell
+        run: |
+          $process = Start-Process -FilePath ./ClipSnap.exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Self-test failed: $($process.ExitCode)" }

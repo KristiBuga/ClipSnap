@@ -1,0 +1,11 @@
+using System;using System.Drawing;using System.Drawing.Drawing2D;using System.Windows.Forms;
+static class StreamPalette {
+ public static Point Origin(Control control){var point=Point.Empty;for(Control c=control;c!=null&&!(c is Form);c=c.Parent)point.Offset(c.Left,c.Top);return point;}
+ public static string Key(Control control){var root=control.FindForm();return (root==null?control.ClientSize:root.ClientSize)+":"+Origin(control);}
+ public static void Paint(Graphics g,Control control){var root=control.FindForm();var size=root==null?control.ClientSize:root.ClientSize;var origin=Origin(control);using(var brush=new LinearGradientBrush(new Rectangle(-origin.X,-origin.Y,Math.Max(1,size.Width),Math.Max(1,size.Height)),Color.FromArgb(24,23,45),Color.FromArgb(12,20,35),30f))g.FillRectangle(brush,control.ClientRectangle);}
+ public static Bitmap Create(Size size){var result=new Bitmap(Math.Max(1,size.Width),Math.Max(1,size.Height));using(var g=Graphics.FromImage(result))using(var brush=new LinearGradientBrush(new Rectangle(Point.Empty,result.Size),Color.FromArgb(24,23,45),Color.FromArgb(12,20,35),30f))g.FillRectangle(brush,0,0,result.Width,result.Height);return result;}
+}
+partial class ClipSnap {
+ Bitmap unifiedStreamBackdrop;
+ void RenderUnifiedStreamBackdrop(){var size=new Size(Math.Max(1,ClientSize.Width),Math.Max(1,ClientSize.Height));if(unifiedStreamBackdrop==null||unifiedStreamBackdrop.Size!=size){if(BackgroundImage==unifiedStreamBackdrop)BackgroundImage=null;if(unifiedStreamBackdrop!=null)unifiedStreamBackdrop.Dispose();unifiedStreamBackdrop=StreamPalette.Create(size);backdropRevision++;}BackgroundImage=unifiedStreamBackdrop;if(streamSurface==null)return;Size surfaceSize=streamSurface.ClientSize;if(streamSurfaceBackdrop==null||streamSurfaceBackdrop.Size!=surfaceSize||streamSurface.Tag as string!=size.ToString()){streamSurface.BackgroundImage=null;if(streamSurfaceBackdrop!=null)streamSurfaceBackdrop.Dispose();streamSurfaceBackdrop=new Bitmap(Math.Max(1,surfaceSize.Width),Math.Max(1,surfaceSize.Height));using(var g=Graphics.FromImage(streamSurfaceBackdrop))StreamPalette.Paint(g,streamSurface);streamSurface.BackgroundImage=streamSurfaceBackdrop;streamSurface.Tag=size.ToString();}}
+}

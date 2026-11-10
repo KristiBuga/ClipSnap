@@ -1,0 +1,44 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Drawing;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+partial class ClipSnap {
+ void LayoutClipDetails(){if(modernUiReady){LayoutModernHome();return;}if(clipTitle==null||creator==null||qualityButtons[0]==null||start==null)return;Size size=TextRenderer.MeasureText(clipTitle.Text,clipTitle.Font,new Size(clipTitle.Width,int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl|TextFormatFlags.NoPrefix);clipTitle.Height=Math.Min(66,Math.Max(clipTitle.Font.Height,size.Height));clipTitle.Top=platform==1?thumbnail.Top+Math.Max(0,(thumbnail.Height-(clipTitle.Height+6+24+18+start.Height))/2):thumbnail.Top;creator.Left=clipTitle.Left;creator.Top=clipTitle.Bottom+6;creator.Height=24;foreach(var button in qualityButtons)button.Top=creator.Bottom+12;start.Top=platform==1?creator.Bottom+18:qualityButtons[0].Bottom+12;cancel.Top=start.Top;}
+ static string CreatorCaption(int source,string nickname){string name=source==0?"Twitch":"TikTok";if(String.IsNullOrWhiteSpace(nickname)||nickname=="NA")return name;return name+" · "+nickname.Trim().TrimStart('@');}
+ static string TikTokHandleFromUrl(string text){Uri url;if(!Uri.TryCreate(text,UriKind.Absolute,out url))return null;string host=url.DnsSafeHost.ToLowerInvariant();if(host!="tiktok.com"&&!host.EndsWith(".tiktok.com",StringComparison.Ordinal))return null;var match=System.Text.RegularExpressions.Regex.Match(url.AbsolutePath,@"^/@([^/]+)");return match.Success?Uri.UnescapeDataString(match.Groups[1].Value):null;}
+ static string CreatorFromInfo(Dictionary<string,object> info,int source,string sourceUrl=null){object value;if(source==1){string inputHandle=TikTokHandleFromUrl(sourceUrl);if(!String.IsNullOrWhiteSpace(inputHandle)&&!System.Text.RegularExpressions.Regex.IsMatch(inputHandle,@"^\d+$"))return CreatorCaption(1,inputHandle);foreach(string key in new[]{"uploader_url","channel_url","webpage_url","original_url"})if(info.TryGetValue(key,out value)&&value!=null){string handle=TikTokHandleFromUrl(value.ToString());if(!String.IsNullOrWhiteSpace(handle)&&!System.Text.RegularExpressions.Regex.IsMatch(handle,@"^\d+$"))return CreatorCaption(1,handle);}foreach(string key in new[]{"uploader_id","uploader","channel"})if(info.TryGetValue(key,out value)&&value!=null){string name=value.ToString().Trim().TrimStart('@');if(name.Length==0||name=="NA"||System.Text.RegularExpressions.Regex.IsMatch(name,@"^\d+$"))continue;return System.Text.RegularExpressions.Regex.IsMatch(name,@"^[A-Za-z0-9._]+$")?CreatorCaption(1,name):"TikTok · "+name;}return "TikTok";}return CreatorCaption(0,TwitchIdentity.Broadcaster(info,sourceUrl));}
+ bool downloadBusy,previewUnavailable;
+ void UpdateDownloadButton(){if(start==null)return;try{var urls=InputLinks();bool ready=urls.Count>1||preparedUrl!=null&&preparedUrl==FirstUrl()&&(previewReady||previewUnavailable);bool available=false;foreach(string url in urls)if(!JobExists(url,selectedQuality,folder.Text,null,null)&&(forceSavedOnce||SavedClip(url)==null)){available=true;break;}start.Enabled=!updating&&ready&&available;}catch(ArgumentException){start.Enabled=false;}RefreshConvenienceUi();}
+ Timer inspectDelay=new Timer();Process inspection;int inspectionVersion;string preparedUrl;
+ void InitInstantPreview(){
+  start.Enabled=false;
+  links.SetBounds(48,237,670,38);links.WordWrap=false;
+  var paste=FindButton("Вставить ссылку");if(paste!=null){paste.Top=235;paste.Height=42;}
+  foreach(Control control in new Control[]{thumbnail,clipTitle,creator,start,cancel})control.Top-=22;foreach(var b in qualityButtons)b.Top-=22;
+  clipTitle.TextChanged+=delegate{LayoutClipDetails();};clipTitle.FontChanged+=delegate{LayoutClipDetails();};LayoutClipDetails();
+  inspectDelay.Interval=450;inspectDelay.Tick+=delegate{inspectDelay.Stop();BeginInspection();};
+  links.TextChanged+=delegate{if(closingApp||changingLinks||updating)return;InvalidateInspection();if(FirstUrl()!=null)inspectDelay.Start();else{ResetPreview();clipTitle.Text="Твой следующий клип";}};
+  links.Pasted+=delegate{ScheduleInspection();};
+  FormClosing+=delegate{InvalidateInspection();inspectDelay.Dispose();};
+  string logoPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Logo.png");if(File.Exists(logoPath)){var mark=new PictureBox{Image=LoadLogo(logoPath),SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(34,18,44,44),BackColor=Color.Transparent};Controls.Add(mark);foreach(Control control in Controls)if(control is Label&&control.Text=="ClipSnap"){control.Left=88;control.Width=330;}}
+ }
+ static Image LoadLogo(string path){using(var image=Image.FromFile(path))return new Bitmap(image);}
+ Button FindButton(string text){foreach(Control control in Controls)if(control is Button&&control.Text==text)return (Button)control;return null;}
+ string FirstUrl(){try{var urls=InputLinks();return urls.Count>0?urls[0]:null;}catch(ArgumentException){return null;}}
+ void InvalidateInspection(){PreviewLoading(false,"Проверяем ссылку");inspectDelay.Stop();inspectionVersion++;preparedUrl=null;UpdateDownloadButton();var process=inspection;inspection=null;if(process!=null){try{process.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}}}
+ void ScheduleInspection(){if(updating||closingApp)return;InvalidateInspection();if(FirstUrl()!=null)inspectDelay.Start();}
+ void BeginInspection(){
+  string url=FirstUrl();if(url==null||updating||!File.Exists(engine)||url==preparedUrl)return;
+  InvalidateInspection();int version=inspectionVersion;ResetPreview();PreviewLoading(true,"Получаем данные клипа");clipTitle.Text="Получаем превью…";creator.Text="Проверяем ссылку";BrowserStatus("Подготовка нового клипа…");
+  var process=new Process();process.StartInfo=new ProcessStartInfo{FileName=engine,WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8,Arguments="--ignore-config --no-playlist --skip-download --dump-single-json --encoding utf-8 --socket-timeout 12 --retries 1 -- "+Quote(url)};
+  var output=new StringBuilder();var errors=new StringBuilder();process.OutputDataReceived+=delegate(object s,DataReceivedEventArgs e){if(e.Data!=null)output.AppendLine(e.Data);};process.ErrorDataReceived+=delegate(object s,DataReceivedEventArgs e){if(e.Data!=null)errors.AppendLine(e.Data);};inspection=process;
+  try{process.Start();process.BeginOutputReadLine();process.BeginErrorReadLine();System.Threading.ThreadPool.QueueUserWorkItem(delegate{process.WaitForExit();int code=process.ExitCode;string json=output.ToString(),error=errors.ToString();process.Dispose();UI(delegate{if(closingApp||version!=inspectionVersion)return;inspection=null;if(code!=0){PreviewLoading(false,"Проверка завершена");clipTitle.Text="Не удалось получить превью";creator.Text="Вставь ссылку ещё раз, чтобы повторить";BrowserStatus("Платформа не отдала данные. Подробности — в журнале.");log.AppendText(error);return;}try{ApplyPreparedInfo(json,url);preparedUrl=url;previewUnavailable=!previewRequested;if(previewUnavailable)PreviewLoading(false,"Обложка недоступна");UpdateDownloadButton();}catch(Exception ex){PreviewLoading(false,"Ошибка данных");clipTitle.Text="Не удалось прочитать данные клипа";creator.Text="Вставь ссылку ещё раз, чтобы повторить";log.AppendText(ex.Message+Environment.NewLine);}});});}
+  catch(Exception ex){inspection=null;process.Dispose();PreviewLoading(false,"Ошибка подключения");clipTitle.Text="Не удалось получить превью";log.AppendText(ex.Message+Environment.NewLine);}
+ }
+ void ApplyPreparedInfo(string json,string url){var parser=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};var info=parser.DeserializeObject(json) as Dictionary<string,object>;if(info==null)throw new InvalidDataException("Пустой ответ платформы");object value;CaptureDownloadMetadata(info,url);clipTitle.Text=info.TryGetValue("title",out value)&&value!=null?value.ToString():"Клип готов";creator.Text=CreatorFromInfo(info,PlatformFor(url),url);var identityLine=creator as CreatorLine;if(identityLine!=null){identityLine.Verified=PlatformFor(url)==0&&TwitchIdentity.Verified(info);identityLine.ChannelUrl=PlatformFor(url)==0?TwitchIdentity.ChannelUrl(info,url):null;}if(info.TryGetValue("http_headers",out value))ReadPreviewHeaders(parser.Serialize(value));if(info.TryGetValue("thumbnails",out value))LoadPreviewCandidates(parser.Serialize(value));if(!previewRequested&&info.TryGetValue("thumbnail",out value)&&value is string)StartPreview(new string[]{(string)value});BrowserStatus(PlatformFor(url)==1?"Клип найден — нажми «Скачать клип»":"Клип найден — выбери качество и нажми «Скачать клип»");}
+}

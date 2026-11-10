@@ -1,0 +1,8 @@
+FFmpeg 9.0.2 essentials build, Windows x64, unmodified executables.
+The FFmpeg project: https://ffmpeg.org/
+Windows build provider: https://www.gyan.dev/ffmpeg/builds/
+Downloaded package: https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
+Source reference supplied by provider: https://github.com/FFmpeg/FFmpeg/commit/946fcce07b
+Release source: https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+Build provider notes and library list: https://www.gyan.dev/ffmpeg/builds/#libraries
+License included as FFmpeg-LICENSE.txt. Provider readme included as FFmpeg-README.txt.

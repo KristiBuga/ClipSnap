@@ -1,0 +1,8 @@
+using System;using System.IO;using System.Text;using System.Security.Cryptography;using System.Threading;using System.Windows.Forms;
+sealed class SingleInstanceGate:IDisposable {
+ readonly Mutex mutex;readonly EventWaitHandle activation;RegisteredWaitHandle listener;volatile bool disposed;int pending;public readonly bool IsPrimary;
+ public SingleInstanceGate(string directory){string key;using(var sha=SHA256.Create())key=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(directory).TrimEnd('\\','/').ToUpperInvariant()))).Replace("-","");string name="Local\\ClipSnap.App."+key;activation=new EventWaitHandle(false,EventResetMode.AutoReset,name+".Activate");bool created;mutex=new Mutex(true,name+".Instance",out created);if(created)IsPrimary=true;else try{IsPrimary=mutex.WaitOne(0);}catch(AbandonedMutexException){IsPrimary=true;}}
+ public void ActivateExisting(){if(!IsPrimary&&!disposed)activation.Set();}
+ public void Listen(Form owner,Action restore){if(!IsPrimary)throw new InvalidOperationException("Only the first instance may listen.");Action deliver=delegate{if(disposed||owner.IsDisposed||!owner.IsHandleCreated)return;try{owner.BeginInvoke(new Action(delegate{if(!disposed&&!owner.IsDisposed&&Interlocked.Exchange(ref pending,0)!=0)restore();}));}catch(InvalidOperationException){}};owner.HandleCreated+=delegate{deliver();};listener=ThreadPool.RegisterWaitForSingleObject(activation,delegate(object state,bool timedOut){Interlocked.Exchange(ref pending,1);deliver();},null,Timeout.Infinite,false);}
+ public void Dispose(){if(disposed)return;disposed=true;if(listener!=null)listener.Unregister(null);if(IsPrimary)mutex.ReleaseMutex();mutex.Dispose();activation.Dispose();}
+}
