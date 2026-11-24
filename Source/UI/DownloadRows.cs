@@ -3,11 +3,32 @@ sealed class DownloadRowData {public DownloadRecord Record;public string Status;
 sealed class DownloadRows:Control {
  public Func<List<DownloadRowData>> ReadRows;public Action<DownloadRecord> Retry,Repeat,Open,Cancel,Remove;public float ThemeBlend;public ToolTip Tips;readonly Font rowTitleFont=new Font("Segoe UI",10.5f,FontStyle.Bold);int offset,hover=-1,dragStart,dragOffset;bool dragging;ContextMenuStrip rowMenu;readonly Dictionary<string,Bitmap> images=new Dictionary<string,Bitmap>();
  public DownloadRows(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);TabStop=true;AccessibleName="Очередь и история загрузок";AccessibleRole=AccessibleRole.List;Font=new Font("Segoe UI",10);}
+ bool openBackdrop;
+ internal void SetOpenBackdrop(bool value)
+ {
+     if (openBackdrop == value) return;
+     openBackdrop = value;
+     UpdateBackdropRegion();
+ }
+ void UpdateBackdropRegion()
+ {
+     Region content = null;
+     if (openBackdrop && Width > 0 && Height > 0 && MaxOffset(Data().Count) == 0)
+     {
+         // Leave the unoccupied history area to the video compositor.
+         content = new Region(Data().Count == 0
+             ? new Rectangle(0, Math.Max(0, (Height - 28) / 2), Width, Math.Min(28, Height))
+             : new Rectangle(0, 0, Width, Math.Min(Height, Data().Count * 78)));
+     }
+     var previous = Region;
+     Region = content;
+     if (previous != null) previous.Dispose();
+ }
  List<DownloadRowData> cachedRows=new List<DownloadRowData>();List<DownloadRowData> Data(){return cachedRows;}int Page{get{return Math.Max(1,(Height+77)/78);}}
  int MaxOffset(int count){return Math.Max(0,count*78-Height);}
- protected override void OnResize(EventArgs e){base.OnResize(e);Clamp(Data().Count);Invalidate();}
+ protected override void OnResize(EventArgs e){base.OnResize(e);Clamp(Data().Count);UpdateBackdropRegion();Invalidate();}
  void Clamp(int count){offset=Math.Max(0,Math.Min(MaxOffset(count),offset));}
- public void RefreshRows(){cachedRows=ReadRows==null?new List<DownloadRowData>():ReadRows();var data=Data();Clamp(data.Count);Invalidate();}
+ public void RefreshRows(){cachedRows=ReadRows==null?new List<DownloadRowData>():ReadRows();var data=Data();Clamp(data.Count);UpdateBackdropRegion();Invalidate();}
  protected override void OnPaintBackground(PaintEventArgs e){BackdropPaint.Behind(this,e.Graphics);}
  Bitmap Cover(string path){if(String.IsNullOrEmpty(path))return null;Bitmap image;if(images.TryGetValue(path,out image))return image;if(images.Count>=80){foreach(var value in images.Values)value.Dispose();images.Clear();}if(!File.Exists(path))return null;try{using(var source=Image.FromFile(path)){image=new Bitmap(92,54);using(var g=Graphics.FromImage(image))g.DrawImage(source,new Rectangle(0,0,92,54));}images[path]=image;return image;}catch{return null;}}
  protected override void OnPaint(PaintEventArgs e){var rows=Data();Clamp(rows.Count);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;if(rows.Count==0){using(var font=new Font("Segoe UI",11))TextRenderer.DrawText(g,"Здесь появятся твои загрузки",font,ClientRectangle,Color.FromArgb(162,174,205),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);return;}int first=offset/78;int visible=Math.Min(Page+1,rows.Count-first);for(int n=0;n<visible;n++){var data=rows[first+n];var record=data.Record;var r=new Rectangle(1,n*78-offset%78+2,Width-12,72);using(var p=DayTwoVisuals.Round(r,13)){using(var b=new SolidBrush(n==hover?ThemeColors.Mix(Color.FromArgb(90,42,57,92),Color.FromArgb(90,30,67,75),ThemeBlend):Color.FromArgb(66,9,20,43)))g.FillPath(b,p);using(var pen=new Pen(Color.FromArgb(65,94,122,178)))g.DrawPath(pen,p);}var thumbnail=new Rectangle(r.Left+10,r.Top+9,92,54);var cover=Cover(record.Thumbnail);if(cover!=null)g.DrawImage(cover,thumbnail);else{using(var p=DayTwoVisuals.Round(thumbnail,9))using(var b=new SolidBrush(Color.FromArgb(50,45,83)))g.FillPath(b,p);var icon=new Rectangle(thumbnail.X+33,thumbnail.Y+14,26,26);if(record.Platform=="TikTok")ClipHeading.DrawTikTokMark(g,icon);else ClipHeading.DrawTwitchMark(g,icon);}

@@ -29,7 +29,7 @@ partial class ClipSnap {
  ListView historyList=new ClipListView();AccentButton queueTab,historyTab,clearHistoryButton;
  string historyPath=System.IO.Path.Combine(ApplicationDataDirectory,"history.json");
  bool changingLinks,closingApp;
- public ClipSnap(string dataDirectory):this(){if(dataDirectory!=null){config=System.IO.Path.Combine(dataDirectory,"folder.txt");folder.Text=File.Exists(config)?File.ReadAllText(config):System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),"ClipSnap");historyPath=System.IO.Path.Combine(dataDirectory,"history.json");LoadHistory();formatPath=System.IO.Path.Combine(dataDirectory,"video-format.json");LoadOutputFormat();LoadLiveWallpaperPreference();LoadDownloadPreferences();RefreshConvenienceUi();}}
+ public ClipSnap(string dataDirectory):this(){if(dataDirectory!=null){config=System.IO.Path.Combine(dataDirectory,"folder.txt");folder.Text=File.Exists(config)?File.ReadAllText(config):System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),"ClipSnap");historyPath=System.IO.Path.Combine(dataDirectory,"history.json");LoadHistory();formatPath=System.IO.Path.Combine(dataDirectory,"video-format.json");LoadOutputFormat();LoadLiveWallpaperPreference();LoadDownloadPreferences();RefreshConvenienceUi();ShowStaticBackdrop();}}
  void InitHistory(){
   queueTab=(AccentButton)ButtonAt("Очередь",48,638,140,delegate{ShowHistory(false);});queueTab.Primary=true;
   historyTab=(AccentButton)ButtonAt("История",198,638,140,delegate{ShowHistory(true);});

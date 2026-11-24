@@ -4,9 +4,57 @@ sealed class HomeMetrics {
  public Rectangle[] Cards(bool duplicate){return duplicate?new[]{Input,Duplicate,Preview,Folder,Rows}:new[]{Input,Preview,Folder,Rows};}
 }
 static class ModernHomeVisuals {
- public static Bitmap Render(Size size,bool tiktok,bool duplicate){int w=Math.Max(1,size.Width),h=Math.Max(1,size.Height);var image=new Bitmap(w,h);using(var g=Graphics.FromImage(image)){g.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new LinearGradientBrush(new Rectangle(0,0,w,h),Color.FromArgb(8,16,40),Color.FromArgb(10,13,34),30f))g.FillRectangle(b,0,0,w,h);Glow(g,new Rectangle(-w/3,-h/3,w,h),tiktok?Color.FromArgb(130,0,146,162):Color.FromArgb(110,71,36,180));Glow(g,new Rectangle(w/3,h/3,w,h),tiktok?Color.FromArgb(100,156,30,99):Color.FromArgb(90,25,96,169));using(var pen=new Pen(Color.FromArgb(30,160,188,255)))g.DrawLine(pen,30,72,w-30,72);if(w>300&&h>300){var m=new HomeMetrics(size,duplicate);foreach(var r in m.Cards(duplicate))Card(g,r,r==m.Duplicate);}}return image;}
+    internal const int CardFillAlpha = 204; // 80% opaque, 20% of the backdrop visible.
+
+    public static Bitmap Render(Size size, bool tiktok, bool duplicate)
+    {
+        int width = Math.Max(1, size.Width), height = Math.Max(1, size.Height);
+        var image = new Bitmap(width, height);
+        using (var graphics = Graphics.FromImage(image))
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var backdrop = new LinearGradientBrush(new Rectangle(Point.Empty, image.Size),
+                Color.FromArgb(8, 16, 40), Color.FromArgb(10, 13, 34), 30f))
+                graphics.FillRectangle(backdrop, 0, 0, width, height);
+
+            Glow(graphics, new Rectangle(-width / 3, -height / 3, width, height),
+                tiktok ? Color.FromArgb(130, 0, 146, 162) : Color.FromArgb(110, 71, 36, 180));
+            Glow(graphics, new Rectangle(width / 3, height / 3, width, height),
+                tiktok ? Color.FromArgb(100, 156, 30, 99) : Color.FromArgb(90, 25, 96, 169));
+            using (var separator = new Pen(Color.FromArgb(30, 160, 188, 255)))
+                graphics.DrawLine(separator, 30, 72, width - 30, 72);
+
+            if (width > 300 && height > 300)
+            {
+                var layout = new HomeMetrics(size, duplicate);
+                Card(graphics, layout.Input, false);
+                if (duplicate) Card(graphics, layout.Duplicate, true);
+                Card(graphics, layout.Preview, false, true);
+                Card(graphics, layout.Folder, false, true);
+                Card(graphics, layout.Rows, false, true);
+            }
+        }
+        return image;
+    }
  static void Glow(Graphics g,Rectangle r,Color color){using(var p=new GraphicsPath()){p.AddEllipse(r);using(var b=new PathGradientBrush(p)){b.CenterColor=color;b.SurroundColors=new[]{Color.FromArgb(0,color)};g.FillPath(b,p);}}}
- public static void Card(Graphics g,Rectangle rect,bool warning){if(rect.Width<2||rect.Height<2)return;using(var p=DayTwoVisuals.Round(rect,20)){using(var b=new LinearGradientBrush(rect,warning?Color.FromArgb(90,115,76,16):Color.FromArgb(90,49,67,109),warning?Color.FromArgb(80,58,36,14):Color.FromArgb(120,12,25,49),90f))g.FillPath(b,p);using(var pen=new Pen(warning?Color.FromArgb(190,205,142,49):Color.FromArgb(115,119,144,203)))g.DrawPath(pen,p);}}
+    static void Card(Graphics graphics, Rectangle rectangle, bool warning, bool useCardFillAlpha = false)
+    {
+        if (rectangle.Width < 2 || rectangle.Height < 2) return;
+        Color top = warning ? Color.FromArgb(90, 115, 76, 16) : Color.FromArgb(90, 49, 67, 109);
+        Color bottom = warning ? Color.FromArgb(80, 58, 36, 14) : Color.FromArgb(120, 12, 25, 49);
+        if (useCardFillAlpha)
+        {
+            top = Color.FromArgb(CardFillAlpha, top);
+            bottom = Color.FromArgb(CardFillAlpha, bottom);
+        }
+        using (var shape = DayTwoVisuals.Round(rectangle, 20))
+        using (var fill = new LinearGradientBrush(rectangle, top, bottom, 90f))
+        using (var border = new Pen(warning ? Color.FromArgb(190, 205, 142, 49) : Color.FromArgb(115, 119, 144, 203)))
+        {
+            graphics.FillPath(fill, shape);
+            graphics.DrawPath(border, shape);
+        }
+    }
 }
 sealed partial class CreatorLine:BackdropLabel {
  bool verified;public bool Verified{get{return verified;}set{if(verified==value)return;verified=value;Invalidate();}}
